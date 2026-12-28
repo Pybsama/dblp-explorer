@@ -697,10 +697,11 @@ def _execute_query_uncached(req: AssistantQueryRequest):
             r'^\s*(?:(?:please\s+)?(?:can|could|would)\s+you\s+)?'
             r'(?:(?:please\s+)?(?:tell|show)\s+me\s+|'
             r'(?:i\s+(?:would\s+like|want)\s+to\s+know\s+))', '', q, flags=re.I)
+        dataset = r'(?:(?:the|this)\s+)?(?:(?:dblp\s+)?(?:database|dataset|corpus)|dblp)'
         corpus_match = re.fullmatch(
             r'how\s+many\s+(?:dblp\s+)?(?:(conference|journal)\s+)?(?:papers|publications)'
-            r'(?:\s+(?:are|were)(?:\s+(?:there|published|stored))?)?'
-            r'(?:\s+in\s+(?:(?:the|this)\s+)?(?:(?:dblp\s+)?(?:database|dataset|corpus)|dblp))?'
+            r'(?:\s+does\s+' + dataset + r'\s+(?:have|contain)|'
+            r'(?:\s+(?:are|were)(?:\s+(?:there|published|stored))?)?(?:\s+in\s+' + dataset + r')?)'
             + _YEAR_PHRASE + r'[?!.]*', author_question, re.I)
         if corpus_match:
             paper_type = corpus_match.group(1)

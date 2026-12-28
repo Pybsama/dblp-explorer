@@ -531,6 +531,8 @@ class IntelligenceAPI(TestCase):
             ('How many papers are in the database?', 9, {}),  # includes the undated paper
             ('How many publications are stored?', 9, {}),
             ('How many DBLP papers are stored in the corpus?', 9, {}),
+            ('How many papers does DBLP have?', 9, {}),
+            ('How many papers does the database contain?', 9, {}),
             (f'How many papers were published in {self.end}?', 2,
              {'year_from_inclusive': self.end, 'year_to_inclusive': self.end}),
             (f'How many papers were there in {self.end}?', 2,
