@@ -167,6 +167,24 @@ class IntelligenceAPI(TestCase):
                         result = result['authors']
                     self.assertEqual([r['name'] for r in result], ['New Researcher'])
 
+    def test_venue_search_matches_all_words_and_keeps_quoted_phrases(self):
+        name = 'Encyclopedia of Algorithms'
+        with duckdb.connect(str(self.use_fixture_copy())) as db:
+            db.execute('INSERT INTO venues VALUES (20, ?)', [name])
+            db.execute('INSERT INTO venue_stats VALUES (?, 1)', [name])
+
+        for term, expected in (
+            ('algorithms encyclopedia', [name]),
+            ('encyclopedia algorithms', [name]),
+            ('algorithms "Encyclopédia of"', [name]),
+            ('"encyclopedia algorithms"', []),
+            ('encyclopedia missing', []),
+        ):
+            with self.subTest(term=term):
+                rows = self.get('/api/venues/search?q=' + quote(term))
+                self.assertEqual([r['name'] for r in rows], expected)
+        self.assertEqual(self.client.get('/api/venues/search?q=e').status_code, 422)
+
     def test_accent_insensitive_name_searches(self):
         # Exact spellings have fewer papers than the prefix and substring matches.
         rows = [(20, 'Éva Côté', 1), (21, 'Eva Cote', 2),
