@@ -225,8 +225,9 @@ def _paper_count_answer(kind: str, found: tools.Evidence, year_from: int | None,
     return _answer('answered', text, sources=[_source(found)], calculations=[_calculation(evidence)])
 
 
-def _corpus_count_answer(year_from: int | None, year_to: int | None) -> AssistantQueryResponse:
-    evidence = tools.corpus_count(year_from, year_to)
+def _corpus_count_answer(year_from: int | None, year_to: int | None,
+                         paper_type: str | None = None) -> AssistantQueryResponse:
+    evidence = tools.corpus_count(year_from, year_to, paper_type)
     count = int(evidence.row['publication_count'])
     interval = ''
     if year_from is not None and year_to is not None:
@@ -235,9 +236,10 @@ def _corpus_count_answer(year_from: int | None, year_to: int | None) -> Assistan
         interval = f' from {year_from} onward'
     elif year_to is not None:
         interval = f' through {year_to}'
+    noun = f'{paper_type} paper' if paper_type else 'publication record'
+    scope = '' if paper_type else ' across stored publication types'
     return _answer('answered',
-                   f"The active DBLP dataset contains {count:,} publication record{'s' if count != 1 else ''}"
-                   f"{interval} across stored publication types.",
+                   f"The active DBLP dataset contains {count:,} {noun}{'s' if count != 1 else ''}{interval}{scope}.",
                    calculations=[_calculation(evidence)])
 
 
@@ -695,12 +697,14 @@ def _execute_query_uncached(req: AssistantQueryRequest):
             r'^\s*(?:(?:please\s+)?(?:can|could|would)\s+you\s+)?'
             r'(?:(?:please\s+)?(?:tell|show)\s+me\s+|'
             r'(?:i\s+(?:would\s+like|want)\s+to\s+know\s+))', '', q, flags=re.I)
-        if re.fullmatch(
-                r'how\s+many\s+(?:papers|publications)'
-                r'(?:\s+(?:are|were)(?:\s+(?:there|published))?)?'
-                r'(?:\s+in\s+(?:the\s+)?(?:dblp\s+)?(?:database|dataset|corpus))?'
-                + _YEAR_PHRASE + r'[?!.]*', author_question, re.I):
-            return _corpus_count_answer(year_from, year_to)
+        corpus_match = re.fullmatch(
+            r'how\s+many\s+(?:dblp\s+)?(?:(conference|journal)\s+)?(?:papers|publications)'
+            r'(?:\s+(?:are|were)(?:\s+(?:there|published|stored))?)?'
+            r'(?:\s+in\s+(?:(?:the|this)\s+)?(?:(?:dblp\s+)?(?:database|dataset|corpus)|dblp))?'
+            + _YEAR_PHRASE + r'[?!.]*', author_question, re.I)
+        if corpus_match:
+            paper_type = corpus_match.group(1)
+            return _corpus_count_answer(year_from, year_to, paper_type.lower() if paper_type else None)
 
         author_match = re.search(
             r'^\s*(?:how\s+(?:many|much)\s+(?:papers|publications)\s+'
@@ -742,7 +746,7 @@ def _execute_query_uncached(req: AssistantQueryRequest):
                 return error
             return _paper_count_answer('venue', found[0], year_from, year_to)
 
-        if re.search(r'\bhow many\b.*\b(?:publications|papers)\b.*\b(?:dataset|dblp|database|corpus|stored)\b|\b(?:total|count)\s+(?:of\s+)?(?:all\s+)?(?:dblp\s+)?(?:publications|papers)\b', lower):
+        if re.search(r'\b(?:total|count)\s+(?:of\s+)?(?:all\s+)?(?:dblp\s+)?(?:publications|papers)\b', lower):
             return _corpus_count_answer(year_from, year_to)
 
         try:

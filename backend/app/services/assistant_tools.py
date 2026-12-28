@@ -188,7 +188,8 @@ def publication_count(kind: EntityKind, entity_id: int,
     return Evidence('calculation', row, description, filters)
 
 
-def corpus_count(year_from: int | None = None, year_to: int | None = None) -> Evidence:
+def corpus_count(year_from: int | None = None, year_to: int | None = None,
+                 paper_type: str | None = None) -> Evidence:
     if year_from is not None and year_to is not None and year_from > year_to:
         raise ValueError('The starting year must not exceed the ending year')
     conditions = []
@@ -202,11 +203,22 @@ def corpus_count(year_from: int | None = None, year_to: int | None = None) -> Ev
         conditions.append('year <= ?')
         params.append(year_to)
         filters['year_to_inclusive'] = year_to
-    require_fields('publications', {'publication_id', 'year'} if conditions else {'publication_id'})
+    has_years = bool(conditions)
+    fields = {'publication_id', 'year'} if has_years else {'publication_id'}
+    if paper_type is not None:
+        record_type = {'conference': 'inproceedings', 'journal': 'article'}[paper_type]
+        fields.add('type')
+        conditions.append('type = ?')
+        params.append(record_type)
+        filters['type'] = record_type
+    require_fields('publications', fields)
     where = ' WHERE ' + ' AND '.join(conditions) if conditions else ''
     row = _select('SELECT count(*) AS publication_count FROM publications' + where, tuple(params))[0]
-    description = ('COUNT(*) over stored publication rows in the requested years, including empty-title rows'
-                   if conditions else 'COUNT(*) over every stored publication row, including empty-title rows')
+    scope = 'stored publication rows' if has_years else 'every stored publication row'
+    if paper_type is not None:
+        scope = f'stored {paper_type} papers'
+    interval = ' in the requested years' if has_years else ''
+    description = f'COUNT(*) over {scope}{interval}, including empty-title rows'
     return Evidence('calculation', row, description, filters)
 
 

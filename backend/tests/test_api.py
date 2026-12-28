@@ -529,6 +529,8 @@ class IntelligenceAPI(TestCase):
     def test_assistant_counts_papers_in_the_dataset(self):
         for question, count, filters in (
             ('How many papers are in the database?', 9, {}),  # includes the undated paper
+            ('How many publications are stored?', 9, {}),
+            ('How many DBLP papers are stored in the corpus?', 9, {}),
             (f'How many papers were published in {self.end}?', 2,
              {'year_from_inclusive': self.end, 'year_to_inclusive': self.end}),
             (f'How many papers were there in {self.end}?', 2,
@@ -549,6 +551,33 @@ class IntelligenceAPI(TestCase):
                     self.assertIn(str(year), answer['answer'])
 
         self.assertNotEqual(self.ask('How many papers were published in 2020 about search?')['status'], 'answered')
+
+    def test_assistant_counts_only_the_requested_paper_type(self):
+        with duckdb.connect(str(self.use_fixture_copy())) as db:
+            db.execute("INSERT INTO publications VALUES (10, 2000, 1, 'inproceedings', 'A talk', NULL), "
+                       "(11, 2000, 1, 'proceedings', 'The proceedings', NULL), "
+                       "(12, NULL, 1, 'inproceedings', 'Undated talk', NULL)")
+
+        for question, label, record_type, count, years in (
+            ('How many conference papers are in the dataset?', 'conference', 'inproceedings', 2, {}),
+            ('How many journal papers are in the database in 2000?', 'journal', 'article', 1,
+             {'year_from_inclusive': 2000, 'year_to_inclusive': 2000}),
+            ('How many Conference publications were published before 2000?', 'conference', 'inproceedings', 0,
+             {'year_to_inclusive': 1999}),
+        ):
+            with self.subTest(question=question):
+                answer = self.ask(question)
+                self.assertEqual(answer['status'], 'answered', answer)
+                self.assertIn(f"{count} {label} paper{'s' if count != 1 else ''}", answer['answer'])
+                calculation = answer['calculations'][0]
+                self.assertIn(label, calculation['description'])
+                self.assertEqual(calculation['filters'], {'type': record_type, **years})
+                self.assertEqual(calculation['result']['publication_count'], count)
+
+        for question in ('How many important papers are in the dataset?',
+                         'How many conference papers about search are in the database?'):
+            with self.subTest(question=question):
+                self.assertNotEqual(self.ask(question)['status'], 'answered')
 
     def test_paper_count_of_a_venue(self):
         for question in ('How many papers did New Venue publish?', 'How many papers in New Venue?',
