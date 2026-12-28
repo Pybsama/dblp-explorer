@@ -588,6 +588,20 @@ class IntelligenceAPI(TestCase):
                     self.assertIn('1 publication', answer['answer'])
                     self.assertNotIn('1 publications', answer['answer'])
 
+    def test_ranking_headings_name_the_years_counted(self):
+        for question, interval in (
+            ('Top 5 authors in 2000', 'in 2000'),
+            ('Top venues since 2010', 'from 2010 onward'),
+            ('Top venues from 2000 to 2010', 'from 2000 to 2010'),
+            ('Top authors before 2010', 'through 2009'),
+        ):
+            with self.subTest(question=question):
+                answer = self.ask(question)
+                self.assertEqual(answer['status'], 'answered', answer)
+                self.assertIn(interval, answer['answer'].splitlines()[0])
+        self.assertEqual(self.ask('Top venues')['answer'].splitlines()[0],
+                         'Top venues by verified DBLP publication count:')
+
     def test_assistant_does_not_drop_a_condition_from_a_ranking(self):
         for question in ('Top authors', 'Which authors have the most papers?', 'Top 10 venues by publications', 'Which venues have the most papers?',
                          'Please show me the top researchers from 2015 to 2017'):

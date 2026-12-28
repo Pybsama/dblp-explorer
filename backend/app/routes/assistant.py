@@ -258,17 +258,21 @@ def _paper_count_answer(kind: str, found: tools.Evidence, year_from: int | None,
     return _answer('answered', text, sources=sources, calculations=[_calculation(evidence)])
 
 
+def _year_phrase(year_from: int | None, year_to: int | None) -> str:
+    if year_from is not None and year_to is not None:
+        return f' in {year_from}' if year_from == year_to else f' from {year_from} to {year_to}'
+    if year_from is not None:
+        return f' from {year_from} onward'
+    if year_to is not None:
+        return f' through {year_to}'
+    return ''
+
+
 def _corpus_count_answer(year_from: int | None, year_to: int | None,
                          paper_type: str | None = None) -> AssistantQueryResponse:
     evidence = tools.corpus_count(year_from, year_to, paper_type)
     count = int(evidence.row['publication_count'])
-    interval = ''
-    if year_from is not None and year_to is not None:
-        interval = f' in {year_from}' if year_from == year_to else f' from {year_from} to {year_to}'
-    elif year_from is not None:
-        interval = f' from {year_from} onward'
-    elif year_to is not None:
-        interval = f' through {year_to}'
+    interval = _year_phrase(year_from, year_to)
     noun = f'{paper_type} paper' if paper_type else 'publication record'
     scope = '' if paper_type else ' across stored publication types'
     return _answer('answered',
@@ -283,13 +287,14 @@ def _ranking_answer(kind: str, question: str, year_from: int | None,
                       r'(?:venues?|journals?|authors?|researchers?)\b', question, re.I)
     requested = int(match.group(1)) if match else 10
     limit = min(requested, 10)
+    interval = _year_phrase(year_from, year_to)
     if kind == 'author':
         evidence = tools.author_ranking(limit, year_from, year_to)
-        label = 'Authors ranked by verified DBLP publication count (name identity may be ambiguous)'
+        label = f'Authors ranked by verified DBLP publication count{interval} (name identity may be ambiguous)'
         unit = 'distinct publication'
     else:
         evidence = tools.venue_ranking(limit, year_from, year_to)
-        label = 'Top venues by verified DBLP publication count'
+        label = f'Top venues by verified DBLP publication count{interval}'
         unit = 'publication'
     rows = evidence.row[kind + 's']
     if not rows:
