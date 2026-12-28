@@ -129,9 +129,10 @@ def _year_bounds(question: str) -> tuple[int | None, int | None]:
     return year_filter.get('year_from'), year_filter.get('year_to')
 
 
-_YEAR_PHRASE = (rf'(?:\s+(?:{DECADE_PHRASE}|'
+_YEAR_FILTER = (rf'(?:{DECADE_PHRASE}|'
                 r'(?:(?:from|between)\s+(?:19|20)\d{2}\s+(?:to|and|through)|in|during|since|before|after)'
-                r'\s+(?:19|20)\d{2}))?')
+                r'\s+(?:19|20)\d{2})')
+_YEAR_PHRASE = rf'(?:\s+{_YEAR_FILTER})?'
 # Words that say how to rank or count, not which papers. Anything else in a question is a condition.
 _GENERAL_WORDS = frozenset(
     'a all an and are at by can count database dataset dblp descending did do does find for get give had has have highest i in is '
@@ -843,10 +844,18 @@ def _execute_query_uncached(req: AssistantQueryRequest):
                 return _paper_count_answer('author', authors[0], year_from, year_to, venues[0])
 
             # "How many papers in VLDB" names a place, and "did VLDB publish" can mean a venue too.
-            place = re.sub(r'^(?:(?:are|were)\s+(?:there\s+|published\s+)?)?(?:in|at)\s+', '', name, flags=re.I)
-            kind = 'author' if place == name else 'venue'
-            found, error = _resolve(kind, place)
-            if error and error.status == 'not_found' and kind == 'author':
+            place = re.match(r'^(?:(?:are|were)\s+(?:there\s+|published\s+)?)?'
+                             rf'(?:({_YEAR_FILTER})\s+)?(?:in|at)\s+', name, re.I)
+            if place:
+                # In "in 2005 Workshop", 2005 is part of the venue name. Only use dates outside it.
+                period = place.group(1) or author_question[author_match.end(1):]
+                year_from, year_to = _year_bounds(period)
+                venues, error = _resolve('venue', name[place.end():])
+                return error or _paper_count_answer('venue', venues[0], year_from, year_to)
+
+            kind = 'author'
+            found, error = _resolve(kind, name)
+            if error and error.status == 'not_found':
                 venues, venue_error = _resolve('venue', name)
                 if venues:
                     kind, found, error = 'venue', venues, venue_error
