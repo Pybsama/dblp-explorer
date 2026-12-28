@@ -794,6 +794,33 @@ class IntelligenceAPI(TestCase):
                 self.assertEqual(answer['calculations'][0]['result']['shared_count'], 1)
                 self.assertEqual(answer['calculations'][0]['filters']['author_ids'], [3, 1])
 
+    def test_assistant_filters_shared_papers_by_year(self):
+        with duckdb.connect(str(self.use_fixture_copy())) as db:
+            db.execute("UPDATE authors SET name='Example Author 0001' WHERE author_id=1")
+            db.execute('INSERT INTO publication_authors VALUES (1,3), (2,3), (2,3)')
+
+        pair = 'New Researcher and Example Author 0001'
+        for question, years, phrase, ids in (
+            (f'How many papers did {pair} write together since {self.start - 1}?',
+             {'year_from_inclusive': self.start - 1}, f'from {self.start - 1} onward', [4, 2]),
+            (f'How many publications did {pair} coauthor in 2000?',
+             {'year_from_inclusive': 2000, 'year_to_inclusive': 2000}, 'in 2000', [1]),
+            (f'Papers shared by {pair} before {self.end}',
+             {'year_to_inclusive': self.end - 1}, f'through {self.end - 1}', [2, 1]),
+            (f'Shared publications of {pair} between {self.start} and {self.end - 1}?',
+             {'year_from_inclusive': self.start, 'year_to_inclusive': self.end - 1},
+             f'from {self.start} to {self.end - 1}', []),
+        ):
+            with self.subTest(question=question):
+                answer = self.ask(question)
+                self.assertEqual(answer['status'], 'answered', answer)
+                self.assertIn(f' {phrase}.', answer['answer'])
+                calc = answer['calculations'][0]
+                self.assertEqual({k: v for k, v in calc['filters'].items() if k.startswith('year_')}, years)
+                self.assertEqual(calc['result']['shared_count'], len(ids))
+                self.assertEqual([p['publication_id'] for p in calc['result']['publications']], ids)
+                self.assertEqual([s['id'] for s in answer['sources'] if s['kind'] == 'paper'], ids)
+
     def test_assistant_accepts_shared_paper_wording(self):
         with duckdb.connect(str(self.use_fixture_copy())) as db:
             db.execute("UPDATE authors SET name='Example Author 0001' WHERE author_id=1")

@@ -680,11 +680,11 @@ def _execute_query_uncached(req: AssistantQueryRequest):
             r'^\s*(?:(?:how\s+many\s+(?:papers|publications)\s+)?(?:did|have)\s+)?'
             r'(.+?)\s+(?:and|&)\s+(.+?)\s+'
             r'(?:co-?author(?:ed)?|(?:publish(?:ed)?|write|written)(?:\s+papers)?\s+together)'
-            r'(?:\s+(?:(?:any|a)\s+)?(?:papers?|publications?))?[?!.]*\s*$', q, re.I)
+            r'(?:\s+(?:(?:any|a)\s+)?(?:papers?|publications?))?' + _YEAR_PHRASE + r'[?!.]*\s*$', q, re.I)
         if not pair_match:
             pair_match = re.fullmatch(
                 r'\s*(?:(?:papers|publications)\s+shared\s+by|shared\s+(?:papers|publications)\s+of)\s+'
-                r'(.+?)\s+(?:and|&)\s+(.+?)[?!.]*\s*', q, re.I)
+                r'(.+?)\s+(?:and|&)\s+(.+?)' + _YEAR_PHRASE + r'[?!.]*\s*', q, re.I)
         if pair_match:
             names = [part.strip().strip('“”\"\'') for part in pair_match.groups()]
             resolved = []
@@ -699,13 +699,13 @@ def _execute_query_uncached(req: AssistantQueryRequest):
                 return _answer('insufficient_evidence',
                                f'Both names resolve to the same DBLP author record for {resolved[0].row["name"]}, so two-author coauthorship cannot be established.',
                                sources=[_source(resolved[0])], code='same_author_record')
-            evidence = tools.shared_publications(left_id, right_id)
+            evidence = tools.shared_publications(left_id, right_id, year_from=year_from, year_to=year_to)
             rows = evidence.row['publications']
             count = evidence.row['shared_count']
             source_rows = [_source(item) for item in resolved]
             source_rows.extend(_source(tools.Evidence('paper', row)) for row in rows)
-            text = (f"The matched author records share {_counted(int(count), 'distinct DBLP publication record')}. "
-                    "Author names may group homonyms.")
+            text = (f"The matched author records share {_counted(int(count), 'distinct DBLP publication record')}"
+                    f"{_year_phrase(year_from, year_to)}. Author names may group homonyms.")
             return _answer('answered', text, sources=source_rows,
                            calculations=[_calculation(evidence)])
 

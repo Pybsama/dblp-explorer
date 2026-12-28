@@ -341,30 +341,40 @@ def publication_trend(year_from: int | None = None, year_to: int | None = None,
                     'COUNT(DISTINCT publication_id) grouped by stored year; null years excluded', filters)
 
 
-def shared_publications(author_a: int, author_b: int, limit: int = 10) -> Evidence:
+def shared_publications(author_a: int, author_b: int, limit: int = 10, *,
+                        year_from: int | None = None, year_to: int | None = None) -> Evidence:
     if author_a == author_b:
         raise ValueError('A coauthor comparison needs two different author records')
+    if year_from is not None and year_to is not None and year_from > year_to:
+        raise ValueError('The starting year must not exceed the ending year')
     limit = min(max(int(limit), 1), 10)
     require_fields('publication_authors', {'publication_id', 'author_id'})
     require_fields('publications', {'publication_id', 'db_key', 'title', 'year'})
-    count_row = _select(
-        'SELECT count(DISTINCT p.publication_id) AS shared_count FROM publications p '
-        'JOIN publication_authors a ON a.publication_id=p.publication_id '
-        'JOIN publication_authors b ON b.publication_id=p.publication_id '
-        'WHERE a.author_id=? AND b.author_id=?', (author_a, author_b))[0]
+    filters: dict[str, Any] = {'author_ids': [author_a, author_b], 'limit': limit,
+                               'qualification': AUTHOR_IDENTITY_NOTE}
+    params = [author_a, author_b]
+    shared = (' FROM publications p '
+              'JOIN publication_authors a ON a.publication_id=p.publication_id '
+              'JOIN publication_authors b ON b.publication_id=p.publication_id '
+              'WHERE a.author_id=? AND b.author_id=?')
+    if year_from is not None:
+        shared += ' AND p.year >= ?'
+        params.append(year_from)
+        filters['year_from_inclusive'] = year_from
+    if year_to is not None:
+        shared += ' AND p.year <= ?'
+        params.append(year_to)
+        filters['year_to_inclusive'] = year_to
+    count_row = _select('SELECT count(DISTINCT p.publication_id) AS shared_count' + shared,
+                        tuple(params))[0]
     rows = _select(
-        'SELECT p.publication_id, p.db_key, p.title, p.year FROM publications p '
-        'JOIN publication_authors a ON a.publication_id=p.publication_id '
-        'JOIN publication_authors b ON b.publication_id=p.publication_id '
-        'WHERE a.author_id=? AND b.author_id=? '
-        'GROUP BY p.publication_id, p.db_key, p.title, p.year '
+        'SELECT p.publication_id, p.db_key, p.title, p.year' + shared +
+        ' GROUP BY p.publication_id, p.db_key, p.title, p.year '
         'ORDER BY p.year DESC NULLS LAST, p.publication_id LIMIT ?',
-        (author_a, author_b, limit))
+        (*params, limit))
     return Evidence('shared_publications', {'publications': rows,
                                              'shared_count': int(count_row['shared_count'])},
-                    'Distinct publication records shared by the two matched author IDs',
-                    {'author_ids': [author_a, author_b], 'limit': limit,
-                     'qualification': AUTHOR_IDENTITY_NOTE})
+                    'Distinct publication records shared by the two matched author IDs', filters)
 
 
 def coauthor_count(author_id: int) -> Evidence:
